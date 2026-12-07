@@ -223,6 +223,12 @@ public class JediTerminal implements Terminal, TerminalMouseListener, TerminalCo
   public void newLine() {
     myCursorYChanged = true;
 
+    // eyeShell patch: LF (the line feed a shell actually sends, and the one JediEmulator dispatches
+    // to this method) must repair stale margins exactly like IND/NEL. It used to go straight to
+    // scrollY(), which pins the cursor at the last row when the margins stop short of it, so the
+    // patch in index()/nextLine() never ran for real shell output.
+    repairStaleScrollRegion();
+
     scrollY(() -> myCursorY++);
 
     if (isAutoNewLine()) {
@@ -768,7 +774,10 @@ public class JediTerminal implements Terminal, TerminalMouseListener, TerminalCo
    * screen.
    *
    * Only a line feed at the last row of the main screen can reach this state; a program that is
-   * still using its region keeps the cursor inside it, so this never fires mid-program.
+   * still using its region keeps the cursor inside it, so this never fires mid-program. All three
+   * line-feed entry points call it — LF ({@link #newLine()}), IND ({@link #index()}) and NEL
+   * ({@link #nextLine()}). Writing plain text at the last row is deliberately not enough: a progress
+   * display draws its status line there while it still owns a region.
    */
   private boolean repairStaleScrollRegion() {
     if (myTerminalTextBuffer.isUsingAlternateBuffer()) {
